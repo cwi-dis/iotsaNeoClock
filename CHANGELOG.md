@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Automatic rain forecast (buienradar.nl) driving the outer status ring, on clocks that have it enabled (#7)
 - Identify command: two white flashes on the inner ring (cwi-dis/iotsa#133)
+- `/buienradar` and its API say why the last failed poll failed, and how many did (#13); breadcrumbs on `/api/status` say which part of drawing the clock was running before a reset (#15)
 
 ### Changed
 

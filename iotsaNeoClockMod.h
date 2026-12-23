@@ -92,6 +92,7 @@ private:
   // The inner ring: color now, nextColor after timeoutSecs (0: forever).
   void setStatus(uint32_t color, uint32_t nextColor, uint32_t timeoutSecs);
   void render();  // recompute colors[] and push it to the display
+  void showDisplay();  // display.show(), with a breadcrumb around it
   bool startAlert(const String &name);
   void stopAlert();
   bool renderAlert();  // true if an alert is currently active (and was rendered)

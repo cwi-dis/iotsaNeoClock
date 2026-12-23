@@ -34,6 +34,13 @@ static String unescapeNewlines(const String &s) {
   return r;
 }
 
+void IotsaBuienradarMod::pollFailed(const char *status, const String& reason) {
+  lastPollStatus = status;
+  failureCount++;
+  lastFailureAtMillis = lastPollAtMillis;
+  lastFailure = reason;
+}
+
 void IotsaBuienradarMod::poll() {
   char query[32];
   snprintf(query, sizeof(query), "lat=%.2f&lon=%.2f", latitude, longitude);
@@ -42,9 +49,10 @@ void IotsaBuienradarMod::poll() {
   bool ok = req.send(query, &body);
   IOTSA_LOG_DEBUG("buienradar", "free heap after request: %u", (unsigned)ESP.getFreeHeap());
   lastPollAtMillis = millis();
+  pollCount++;
   if (!ok) {
     IOTSA_LOG_DEBUG("buienradar", "request failed");
-    lastPollStatus = "request failed";
+    pollFailed("request failed", req.lastError());
     return;
   }
   int n = 0;
@@ -66,7 +74,7 @@ void IotsaBuienradarMod::poll() {
   lastCount = n;
   if (n < 12) {
     IOTSA_LOG("buienradar", "short/unparseable response, ignoring");
-    lastPollStatus = "short response";
+    pollFailed("short response", "only " + String(n) + " of 12 lines understood");
     return;
   }
   lastPollStatus = "ok";
@@ -140,6 +148,14 @@ void IotsaBuienradarMod::getHandler(IotsaApiContext& ctx) {
     JsonObject last = ctx.reply()["lastPoll"].to<JsonObject>();
     last["secondsAgo"] = (millis() - lastPollAtMillis) / 1000;
     last["status"] = lastPollStatus;
+    ctx.show("polls", pollCount);
+    ctx.show("failures", failureCount);
+    if (failureCount) {
+      JsonObject failure = ctx.reply()["lastFailure"].to<JsonObject>();
+      failure["secondsAgo"] = (millis() - lastFailureAtMillis) / 1000;
+      failure["reason"] = lastFailure;
+    }
+    req.showLastResult(last["request"].to<JsonObject>());
     JsonArray times = last["times"].to<JsonArray>();
     JsonArray levels = last["levels"].to<JsonArray>();
     JsonArray factors = last["factors"].to<JsonArray>();
@@ -184,6 +200,10 @@ void IotsaBuienradarMod::formHandler_fields(IotsaWebContext& ctx) {
       return;
     }
     ctx.showStatus("Last poll", "lastPoll", String((millis() - lastPollAtMillis) / 1000) + " seconds ago, " + lastPollStatus);
+    if (failureCount) {
+      ctx.showStatus("Failed polls", "", String(failureCount) + " of " + String(pollCount) + " since boot");
+      ctx.showStatus("Last failure", "lastFailure", String((millis() - lastFailureAtMillis) / 1000) + " seconds ago: " + lastFailure);
+    }
     if (lastCount == 0) return;
     // What the ring shows and why: from where the minute hand points, one
     // row per 5 minutes.

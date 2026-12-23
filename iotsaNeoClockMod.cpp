@@ -206,6 +206,7 @@ void IotsaNeoClockMod::updateTemporalStatus(uint32_t colors[NUM_LEDS], const Tem
 
 bool IotsaNeoClockMod::renderAlert() {
   if (!currentAlert) return false;
+  IotsaActivityScope activity(NEOCLOCK_CRUMB_ALERT);
   // We need to show an alert, or possibly read a new line from the alert file.
   if (millis() > currentAlertLineEndTime) {
     int nextDuration = currentAlert.parseInt();
@@ -225,7 +226,7 @@ bool IotsaNeoClockMod::renderAlert() {
       currentLed++;
     }
   }
-  display.show();
+  showDisplay();
   return true;
 }
 
@@ -268,11 +269,17 @@ float IotsaNeoClockMod::brightness() {
   return brightnessMod ? brightnessMod->brightness() : 1.0;
 }
 
+void IotsaNeoClockMod::showDisplay() {
+  IotsaActivityScope activity(NEOCLOCK_CRUMB_SHOW);
+  display.show();
+}
+
 void IotsaNeoClockMod::render() {
   if (renderAlert()) return;
   // Only update the clock at most 20 times per second
   if (millis() < lastTimeShown + 50) return;
   lastTimeShown = millis();
+  IotsaActivityScope activity(NEOCLOCK_CRUMB_FRAME);
 
   // Clear the status indicators whenever they time out
   if (currentStatusColorEndTime && millis() > currentStatusColorEndTime) {
@@ -302,7 +309,7 @@ void IotsaNeoClockMod::render() {
   updateClockFace(colors, time, ledRotationOffset, br);
 
   for (int i=0; i<NUM_LEDS; i++) display.setPixel(i, colors[i]);
-  display.show();
+  showDisplay();
 }
 
 String IotsaNeoClockMod::info() {

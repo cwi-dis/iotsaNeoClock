@@ -95,6 +95,7 @@ protected:
   void configLoad() override;
   void configSave() override;
 private:
+  void pollFailed(const char *status, const String& reason);
   void poll();    // fetch, parse and apply the current forecast
   // The last poll's levels to factors, with levelOff/levelFull, and the
   // factors to the ring. Again after a level setting changed.
@@ -113,6 +114,11 @@ private:
   // coming hour the time buienradar gives, its level and the factor.
   uint32_t lastPollAtMillis = 0;      // 0: no poll yet
   const char *lastPollStatus = nullptr; // "ok", "request failed", "short response"
+  // Failures since boot, kept when a later poll succeeds (#13).
+  uint32_t pollCount = 0;
+  uint32_t failureCount = 0;
+  uint32_t lastFailureAtMillis = 0;
+  String lastFailure;                 // why: "" if there was none
   int lastCount = 0;                  // segments parsed, at most 12
   char lastTimes[12][6];              // "HH:MM"
   int lastLevels[12];

@@ -29,6 +29,7 @@ jobs:
         board:
         - iotsa_v4
         - crowpanel128
+        - esp32c3supermini
         build_flags: [""]
 
     steps:

@@ -32,7 +32,11 @@ IotsaFilesMod filesMod(application);// we want files mainly to share notificatio
 IotsaFilesUploadMod filesUploadMod(application);  // we want upload to set notification patterns
 IotsaFilesBackupMod filesBackupMod(application);  // we want backup to clone the clock
 
+// Data pin of the NeoPixel strip. Boards without a usable GPIO14 set another
+// one in platformio.ini.
+#ifndef NEOPIXEL_PIN
 #define NEOPIXEL_PIN      14
+#endif
 
 #define WITH_BRIGHTNESS   // Define to allow changing of the clock brightness through the web interface
 

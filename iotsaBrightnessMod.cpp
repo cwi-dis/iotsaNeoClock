@@ -107,7 +107,11 @@ void IotsaBrightnessMod::loop() {
   if (millis() < notBefore) return;
   notBefore = millis() + 100;
   int light = analogRead(A0);
-  float newLightLevel = light/1024.0;
+#ifdef ESP32
+  float newLightLevel = light/4095.0; // 12 bits
+#else
+  float newLightLevel = light/1024.0; // 10 bits
+#endif
   lightLevel = ((DECAY-1)*lightLevel+newLightLevel)/DECAY;
   if (lightLevel <= 0) lightLevel = 0.001;
   if (lightLevel > 1) lightLevel = 1;

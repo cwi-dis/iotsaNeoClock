@@ -27,6 +27,8 @@ Construction of the iotsa board is very simple: the NeoPixel strip _data in_ sho
 
 If you want light adaptation you also connect an LDR (light dependent resistor) between _AIN_ and _3V3_ and a resistor of around 10Kohm between _AIN_ and _GND_.
 
+On an ESP32-C3 SuperMini the strip's _data in_ goes to _GPIO 4_ and the LDR and its resistor to _GPIO 0_ in stead of _AIN_. Feed the LDR from _3V3_, not from _5V_.
+
 At this point you can test that things work (but you have to mentally group your 60 NeoPixels into 12 groups of 5, with the very first LED being at the top of the clock, and the last LED being the innermost at the 11 o'clock position).
 
 Now you need to cut your NeoPixels into 12 groups of 5, and somehow affix them to a frame. There is a template in [extras/pixel-layout.pdf](extras/pixel-layout.pdf) to help you get things spaced correctly. The _data in_ of the 12 o'clock 5-pixel strip goes to the iotsa board. The _data out_ of the 12 o'clock 5 pixel strip goes to the _data in_ of the 1 o'clock 5 pixel strip. And so forth. The _data out_ of the 11 o'clock strip is not connected. All the _power_ are connected together (and to _5V_) and all the _ground_ are connected together (and to _GND_), how you do this does not matter. You probably want to tape or glue your wires to the template.

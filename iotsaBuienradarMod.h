@@ -17,6 +17,10 @@
 // Poll interval -- matches buienradar's own 5-minute forecast granularity,
 // and the "reasonable, non-abusive interval" conclusion from #7's investigation.
 #define BUIENRADAR_POLL_INTERVAL_MS (5UL*60UL*1000UL)
+// The first poll after boot: as soon as the time is set, but not before
+// _EARLIEST, and at _LATEST even if the time never gets set.
+#define BUIENRADAR_FIRST_POLL_EARLIEST_MS (30UL*1000UL)
+#define BUIENRADAR_FIRST_POLL_LATEST_MS (5UL*60UL*1000UL)
 
 // Timeout passed to setTemporalStatus(), slightly longer than the poll
 // interval: a single missed/failed poll doesn't blank the ring immediately,
@@ -67,13 +71,10 @@ public:
     enabled(true),
     latitude(0.0),
     longitude(0.0),
-    // Delay the first poll by a full interval after boot, rather than firing
-    // immediately: gives NTP time to sync first (CA verification needs a
-    // correctly-set clock, unlike the old fingerprint pinning -- an
-    // immediate poll can otherwise race NTP and fail once on "not yet
-    // valid"), and gives a window to disable the feature via /buienradar
-    // before it ever makes a network attempt.
-    nextPollTime(BUIENRADAR_POLL_INTERVAL_MS)
+    // The first poll waits until the clock is set, see loop(), but never comes
+    // before this: a window to disable the feature via /buienradar before it
+    // makes a network attempt, in case polling crashes the clock.
+    nextPollTime(BUIENRADAR_FIRST_POLL_EARLIEST_MS)
   {}
 
   void setup() override;

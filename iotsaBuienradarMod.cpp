@@ -103,6 +103,9 @@ void IotsaBuienradarMod::loop() {
   if (latitude == 0.0 && longitude == 0.0) return; // not configured yet
   if (WiFi.status() != WL_CONNECTED) return;
   if (millis() < nextPollTime) return;
+  // The ESP8266 checks the certificate's dates, and where the rain goes on the
+  // ring depends on the time.
+  if (lastPollAtMillis == 0 && !ntpMod.timeIsSet() && millis() < BUIENRADAR_FIRST_POLL_LATEST_MS) return;
   nextPollTime = millis() + BUIENRADAR_POLL_INTERVAL_MS;
   poll();
 }

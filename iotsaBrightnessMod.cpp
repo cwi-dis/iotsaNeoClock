@@ -1,38 +1,53 @@
 #include "iotsaBrightnessMod.h"
 #include "iotsaConfigFile.h"
 
-// How bright the clock is, the everyday knob, is open; how it follows the
+// How bright the clock is, the everyday knobs, are open; how it follows the
 // light in the room is tuning, as a lamp's settings are ("lighttuning").
 template<class Ctx> void IotsaBrightnessMod::_args(Ctx& ctx) {
-  float newMax = maxBrightnessFactor;
-  bool maxChanged = ctx.arg("brightnessFactor", newMax, IotsaContext::Saved);
-  IotsaContext::RightsScope rights(ctx);
-  ctx.argsNeedRight("lighttuning");
+  float newMax = maxBrightness;
+  bool changed = ctx.arg("maxBrightness", newMax, IotsaContext::Saved);
 #ifdef WITH_ADAPTATION
-  float newMin = minBrightnessFactor;
-  bool minChanged = ctx.arg("minBrightnessFactor", newMin, IotsaContext::Saved);
-  ctx.arg("autoBrightness", autoBrightness, IotsaContext::Saved);
+  float newMin = minBrightness;
+  changed |= ctx.arg("minBrightness", newMin, IotsaContext::Saved);
+  bool newAuto = autoBrightness;
+  float newMinLevel = minLightLevel;
+  float newMaxLevel = maxLightLevel;
+  {
+    IotsaContext::RightsScope rights(ctx);
+    ctx.argsNeedRight("lighttuning");
+    changed |= ctx.arg("autoBrightness", newAuto, IotsaContext::Saved);
+    changed |= ctx.arg("minLightLevel", newMinLevel, IotsaContext::Saved);
+    changed |= ctx.arg("maxLightLevel", newMaxLevel, IotsaContext::Saved);
+  }
 #endif
-  if (maxChanged && (newMax <= 0 || newMax > 1)) ctx.error(400, "brightnessFactor: more than 0, at most 1");
+  if (!changed || ctx.failed()) return;
+  if (!(newMax > 0 && newMax <= 1)) ctx.error(400, "maxBrightness: more than 0, at most 1");
 #ifdef WITH_ADAPTATION
-  if (minChanged && (newMin < 0 || newMin > 1)) ctx.error(400, "minBrightnessFactor: 0 to 1");
+  if (!(newMin >= 0 && newMin <= newMax)) ctx.error(400, "minBrightness: 0 to maxBrightness");
+  if (!(newMinLevel >= 0 && newMinLevel < newMaxLevel && newMaxLevel <= 1)) ctx.error(400, "minLightLevel, maxLightLevel: 0 to 1, minimum below maximum");
 #endif
   if (ctx.failed()) return;
-  if (maxChanged) {
-    maxBrightnessFactor = newMax;
-    curBrightnessFactor = maxBrightnessFactor;
-  }
+  maxBrightness = newMax;
 #ifdef WITH_ADAPTATION
-  if (minChanged) minBrightnessFactor = newMin;
+  minBrightness = newMin;
+  autoBrightness = newAuto;
+  minLightLevel = newMinLevel;
+  maxLightLevel = newMaxLevel;
 #endif
+  updateBrightness();
 }
 
 void IotsaBrightnessMod::getHandler(IotsaApiContext& ctx) {
-  ctx.show("brightnessFactor", maxBrightnessFactor);
+  ctx.show("maxBrightness", maxBrightness);
 #ifdef WITH_ADAPTATION
+  ctx.show("minBrightness", minBrightness);
   ctx.show("autoBrightness", autoBrightness);
-  ctx.show("minBrightnessFactor", minBrightnessFactor);
+  ctx.show("minLightLevel", minLightLevel);
+  ctx.show("maxLightLevel", maxLightLevel);
+  // Read-only
+  ctx.show("lightLevel", lightLevel);
 #endif
+  ctx.show("brightness", curBrightness);
 }
 
 void IotsaBrightnessMod::putHandler(IotsaApiContext& ctx) {
@@ -48,14 +63,12 @@ void IotsaBrightnessMod::formHandler_fields(IotsaWebContext& ctx) {
   if (ctx.includesEveryday()) {
     IotsaWebContext::Form form(ctx, "Set");
 #ifdef WITH_ADAPTATION
-    const char *hint = autoBrightness ? "0.0 to 1.0, the maximum while adapting" : "0.0 to 1.0";
+    ctx.showField("Maximum brightness", "maxBrightness", maxBrightness, IotsaWebContext::Saved, "0.0 to 1.0, in bright light, and always when not adapting");
+    ctx.showField("Minimum brightness", "minBrightness", minBrightness, IotsaWebContext::Saved, "0.0 to 1.0, in the dark, only when adapting");
 #else
-    const char *hint = "0.0 to 1.0";
+    ctx.showField("Brightness", "maxBrightness", maxBrightness, IotsaWebContext::Saved, "0.0 to 1.0");
 #endif
-    ctx.showField("Brightness", "brightnessFactor", maxBrightnessFactor, IotsaWebContext::Saved, hint);
-#ifdef WITH_ADAPTATION
-    ctx.showStatus("Brightness now", "", String(int(brightness()*100)) + "%");
-#endif
+    ctx.showStatus("Brightness now", "brightness", String(curBrightness, 3));
   }
 #ifdef WITH_ADAPTATION
   if (ctx.includesSettings()) {
@@ -63,7 +76,9 @@ void IotsaBrightnessMod::formHandler_fields(IotsaWebContext& ctx) {
     ctx.argsNeedRight("lighttuning");
     IotsaWebContext::Form form(ctx, "Save", "Adapting to the light in the room");
     ctx.showCheckbox("Adapt to ambient light", "autoBrightness", autoBrightness, IotsaWebContext::Saved);
-    ctx.showField("Minimum brightness", "minBrightnessFactor", minBrightnessFactor, IotsaWebContext::Saved, "0.0 to 1.0, in the dark");
+    ctx.showStatus("Light level now", "lightLevel", String(lightLevel, 3));
+    ctx.showField("Minimum light level", "minLightLevel", minLightLevel, IotsaWebContext::Saved, "0.0 to 1.0, gives the minimum brightness");
+    ctx.showField("Maximum light level", "maxLightLevel", maxLightLevel, IotsaWebContext::Saved, "0.0 to 1.0, gives the maximum brightness");
   }
 #endif
 }
@@ -81,23 +96,42 @@ void IotsaBrightnessMod::lateSetup() {
 
 void IotsaBrightnessMod::configLoad() {
   IotsaConfigFileLoad cf("/config/brightness.cfg");
-  cf.get("brightnessFactor", maxBrightnessFactor, 1.0);
-  curBrightnessFactor = maxBrightnessFactor;
+  // Until 2.9.2 these were called brightnessFactor and minBrightnessFactor.
+  if (!cf.get("maxBrightness", maxBrightness, 1.0)) cf.get("brightnessFactor", maxBrightness, 1.0);
 #ifdef WITH_ADAPTATION
   int ab;
   cf.get("autoBrightness", ab, 0);
-  cf.get("minBrightnessFactor", minBrightnessFactor, 0.0);
   autoBrightness = (bool)ab;
+  if (!cf.get("minBrightness", minBrightness, 0.0)) cf.get("minBrightnessFactor", minBrightness, 0.0);
+  cf.get("minLightLevel", minLightLevel, 0.0);
+  cf.get("maxLightLevel", maxLightLevel, 1.0);
 #endif
- 
+  updateBrightness();
 }
 
 void IotsaBrightnessMod::configSave() {
   IotsaConfigFileSave cf("/config/brightness.cfg");
-  cf.put("brightnessFactor", maxBrightnessFactor);
+  cf.put("maxBrightness", maxBrightness);
 #ifdef WITH_ADAPTATION
   cf.put("autoBrightness", int(autoBrightness));
-  cf.put("minBrightnessFactor", minBrightnessFactor);
+  cf.put("minBrightness", minBrightness);
+  cf.put("minLightLevel", minLightLevel);
+  cf.put("maxLightLevel", maxLightLevel);
+#endif
+}
+
+void IotsaBrightnessMod::updateBrightness() {
+  curBrightness = maxBrightness;
+#ifdef WITH_ADAPTATION
+  if (autoBrightness) {
+    float fraction = 1;
+    if (lightLevel <= minLightLevel) {
+      fraction = 0;
+    } else if (lightLevel < maxLightLevel) {
+      fraction = (lightLevel - minLightLevel) / (maxLightLevel - minLightLevel);
+    }
+    curBrightness = minBrightness + fraction * (maxBrightness - minBrightness);
+  }
 #endif
 }
 
@@ -113,24 +147,20 @@ void IotsaBrightnessMod::loop() {
   float newLightLevel = light/1024.0; // 10 bits
 #endif
   lightLevel = ((DECAY-1)*lightLevel+newLightLevel)/DECAY;
-  if (lightLevel <= 0) lightLevel = 0.001;
-  if (lightLevel > 1) lightLevel = 1;
-  if (autoBrightness) curBrightnessFactor = minBrightnessFactor + lightLevel * (maxBrightnessFactor-minBrightnessFactor);
-  if (curBrightnessFactor < 0) curBrightnessFactor = 0;
-  if (curBrightnessFactor > 1) curBrightnessFactor = 1;
+  updateBrightness();
 #endif
 }
 
 String IotsaBrightnessMod::info() {
   String rv = "<p>Brightness currently ";
-  rv += String(int(curBrightnessFactor*100));
+  rv += String(int(curBrightness*100));
   rv += "%";
 #ifdef WITH_ADAPTATION
   if (autoBrightness) {
     rv += " (adapting to ambient light, min ";
-    rv += String(int(minBrightnessFactor*100));
+    rv += String(int(minBrightness*100));
     rv += "% max ";
-    rv += String(int(maxBrightnessFactor*100));
+    rv += String(int(maxBrightness*100));
     rv += "%)";
   }
 #endif
@@ -144,5 +174,5 @@ String IotsaBrightnessMod::info() {
 }
 
 float IotsaBrightnessMod::brightness() {
-  return curBrightnessFactor;
+  return curBrightness;
 }

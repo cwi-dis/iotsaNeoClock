@@ -16,11 +16,13 @@ class IotsaBrightnessMod : public IotsaModule {
 public:
   IotsaBrightnessMod(IotsaApplication &_app)
   :	IotsaModule(_app),
-  curBrightnessFactor(1.0),
-  maxBrightnessFactor(1.0)
+  curBrightness(1.0),
+  maxBrightness(1.0)
 #ifdef WITH_ADAPTATION
   , autoBrightness(false),
-  minBrightnessFactor(0.0),
+  minBrightness(0.0),
+  minLightLevel(0.0),
+  maxLightLevel(1.0),
   lightLevel(1.0)
 #endif
   {}
@@ -38,16 +40,21 @@ protected:
   void formHandler_args(IotsaWebContext& ctx) override;
   void formHandler_fields(IotsaWebContext& ctx) override;
 #endif
-  // Both contexts: brightnessFactor is open, adapting to the room is tuning.
+  // Both contexts: the brightnesses are open, adapting to the room is tuning.
   template<class Ctx> void _args(Ctx& ctx);
   void configLoad() override;
   void configSave() override;
-  float curBrightnessFactor;
-  float maxBrightnessFactor;
+  void updateBrightness();
+  float curBrightness;
+  float maxBrightness;  // Also the brightness when not adapting
 #ifdef WITH_ADAPTATION
   bool autoBrightness;
-  float minBrightnessFactor;
-  float lightLevel;
+  float minBrightness;
+  // The light levels that give minBrightness and maxBrightness, linear in
+  // between. They depend on the LDR, its resistor and the board's ADC.
+  float minLightLevel;
+  float maxLightLevel;
+  float lightLevel;     // 0 to 1, smoothed
 #endif
 };
 

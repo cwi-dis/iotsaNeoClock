@@ -51,7 +51,9 @@ The first time the board boots it creates a Wifi network with a name similar to 
 
 Visit <http://neoclock.local/ntpconfig> to configure the NTP (Network Time Protocol) server to use (but the default _pool.ntp.org_ will usually work) and your timezone. After about half a minute the clock should have a fix and start displaying the right time. The time is also shown on the ntpconfig page and on the clock homepage.
 
-You can change the brightness of the clock at <http://neoclock.local/brightness> (or, as JSON, at <http://neoclock.local/api/brightness>). You can either set a single brightness value (0.0 to 1.0), or set _Adapt to ambient light_ and set a minimum and maximum brightness.
+You can change the brightness of the clock at <http://neoclock.local/brightness> (or, as JSON, at <http://neoclock.local/api/brightness>). The clock uses the maximum brightness (0.0 to 1.0), unless you set _Adapt to ambient light_.
+
+With _Adapt to ambient light_ the brightness goes from the minimum to the maximum as the light level goes from the minimum to the maximum light level. To calibrate this for your LDR and board, look at the current light level when the room is dark and again when it is light (reload the page after some 10 seconds, the level is smoothed), and fill in those values, adjusted a bit to your liking.
 
 You can set the LED rotation offset (the clock position where LED 0 actually sits -- needed on the first two clocks built, which have LED 0 at the 1 o'clock position) at <http://neoclock.local/neoclock> (or, as JSON, at <http://neoclock.local/api/neoclock>).
 
